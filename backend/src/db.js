@@ -5,15 +5,28 @@ dotenv.config();
 
 const { Pool } = pg;
 
+function shouldUseSsl(connectionString) {
+  if (process.env.PGSSL === 'true') return true;
+  if (process.env.PGSSL === 'false') return false;
+  if (!connectionString) return false;
+  return !connectionString.includes('localhost') && !connectionString.includes('127.0.0.1');
+}
+
+const connectionString = process.env.DATABASE_URL;
+
 export const pool = new Pool(
-  process.env.DATABASE_URL
-    ? { connectionString: process.env.DATABASE_URL }
+  connectionString
+    ? {
+        connectionString,
+        ssl: shouldUseSsl(connectionString) ? { rejectUnauthorized: false } : false,
+      }
     : {
         host: process.env.PGHOST || 'localhost',
         port: Number(process.env.PGPORT || 5432),
         user: process.env.PGUSER || 'postgres',
         password: process.env.PGPASSWORD || 'postgres',
         database: process.env.PGDATABASE || 'student_management',
+        ssl: process.env.PGSSL === 'true' ? { rejectUnauthorized: false } : false,
       }
 );
 

@@ -10,38 +10,53 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const { Client } = pg;
 
 const targetDb = process.env.PGDATABASE || 'student_management';
+const databaseUrl = process.env.DATABASE_URL;
+const isRemoteUrl =
+  Boolean(databaseUrl) &&
+  !databaseUrl.includes('localhost') &&
+  !databaseUrl.includes('127.0.0.1');
 
 async function init() {
-  const adminClient = new Client({
-    host: process.env.PGHOST || 'localhost',
-    port: Number(process.env.PGPORT || 5432),
-    user: process.env.PGUSER || 'postgres',
-    password: process.env.PGPASSWORD || 'postgres',
-    database: 'postgres',
-  });
+  let dbClient;
 
-  await adminClient.connect();
-  const exists = await adminClient.query(
-    'SELECT 1 FROM pg_database WHERE datname = $1',
-    [targetDb]
-  );
+  if (isRemoteUrl) {
+    dbClient = new Client({
+      connectionString: databaseUrl,
+      ssl: { rejectUnauthorized: false },
+    });
+    await dbClient.connect();
+  } else {
+    const adminClient = new Client({
+      host: process.env.PGHOST || 'localhost',
+      port: Number(process.env.PGPORT || 5432),
+      user: process.env.PGUSER || 'postgres',
+      password: process.env.PGPASSWORD || 'postgres',
+      database: 'postgres',
+    });
 
-  if (exists.rowCount === 0) {
-    const safeDbName = targetDb.replace(/[^a-zA-Z0-9_]/g, '');
-    await adminClient.query(`CREATE DATABASE "${safeDbName}"`);
-    console.log(`Created database "${safeDbName}".`);
+    await adminClient.connect();
+    const exists = await adminClient.query(
+      'SELECT 1 FROM pg_database WHERE datname = $1',
+      [targetDb]
+    );
+
+    if (exists.rowCount === 0) {
+      const safeDbName = targetDb.replace(/[^a-zA-Z0-9_]/g, '');
+      await adminClient.query(`CREATE DATABASE "${safeDbName}"`);
+      console.log(`Created database "${safeDbName}".`);
+    }
+    await adminClient.end();
+
+    dbClient = new Client({
+      host: process.env.PGHOST || 'localhost',
+      port: Number(process.env.PGPORT || 5432),
+      user: process.env.PGUSER || 'postgres',
+      password: process.env.PGPASSWORD || 'postgres',
+      database: targetDb,
+    });
+
+    await dbClient.connect();
   }
-  await adminClient.end();
-
-  const dbClient = new Client({
-    host: process.env.PGHOST || 'localhost',
-    port: Number(process.env.PGPORT || 5432),
-    user: process.env.PGUSER || 'postgres',
-    password: process.env.PGPASSWORD || 'postgres',
-    database: targetDb,
-  });
-
-  await dbClient.connect();
   const schemaSql = await fs.readFile(path.join(__dirname, '..', 'schema.sql'), 'utf8');
   await dbClient.query(schemaSql);
 
