@@ -1,4 +1,12 @@
-const BASE_URL = (import.meta.env.VITE_API_URL || '').replace(/\/+$/, '');
+function resolveBaseUrl(rawUrl) {
+  const trimmed = (rawUrl || '').trim().replace(/\/+$/, '');
+  if (!trimmed) return '';
+  if (/^https?:\/\//i.test(trimmed)) return trimmed;
+  const protocol = trimmed.startsWith('localhost') || trimmed.startsWith('127.0.0.1') ? 'http' : 'https';
+  return `${protocol}://${trimmed}`;
+}
+
+const BASE_URL = resolveBaseUrl(import.meta.env.VITE_API_URL);
 const API_BASE = `${BASE_URL}/api/students`;
 
 async function request(url, options = {}) {
